@@ -434,6 +434,15 @@ def run_once_in_container(
         # Inputs are read-only; ("host", "target", "rw") marks writable state.
         suffix = "" if mode == ["rw"] else ",readonly"
         cmd.extend(["--mount", f"type=bind,src={host},dst={target}{suffix}"])
+    if getattr(getattr(cfg, "infuse", None), "enabled", False):
+        # INFUSE tasks run in their own images: the benchmark adapter builds and
+        # starts them through the host's Docker socket. The agent only reaches
+        # the task container (its one tool is bash inside it, without network).
+        socket = Path("/var/run/docker.sock")
+        if not socket.is_socket():
+            raise RuntimeError("INFUSE needs the Docker socket at /var/run/docker.sock")
+        cmd.extend(["--mount", f"type=bind,src={socket},dst={socket}"])
+        cmd.extend(["--group-add", str(socket.stat().st_gid)])
     cmd.extend(["-e", "PYTHONPATH=src", "-e", "AGENT_CONTAINERIZED=1"])
     cmd.extend(["-e", f"AGENT_JOB_DIR={run_dir_in_container}"])
     cmd.extend(["-e", f"AGENT_RESULT_PATH={run_dir_in_container}/_container_result.json"])

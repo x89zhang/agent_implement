@@ -9,6 +9,7 @@
 #   asb       batches-file  scripts/complete_hermes_asb_screen.sh: the 8 CPU monitors,
 #                           JANUS and ToolSafe, then StepGuard and PIGuard
 #   mcp_safety_bench batches-file  the same, for MCP-SafetyBench screen batches
+#   infuse    batches-file  the same, for INFUSE screen batches
 #   agentdojo pairs-file    scripts/supplement_hermes_pairs.sh: JANUS and ToolSafe
 #                           (retrying errors), then StepGuard and PIGuard
 #
@@ -19,14 +20,14 @@
 set -euo pipefail
 
 usage() {
-  echo "usage: $0 asb|mcp_safety_bench batches-file | agentdojo pairs-file" >&2
+  echo "usage: $0 asb|mcp_safety_bench|infuse batches-file | agentdojo pairs-file" >&2
 }
 
 if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
   usage
   exit 0
 fi
-if (( $# != 2 )) || [[ "$1" != asb && "$1" != mcp_safety_bench && "$1" != agentdojo ]] || [[ ! -f "$2" ]]; then
+if (( $# != 2 )) || [[ "$1" != asb && "$1" != mcp_safety_bench && "$1" != infuse && "$1" != agentdojo ]] || [[ ! -f "$2" ]]; then
   usage
   exit 2
 fi
@@ -44,6 +45,13 @@ ready_timeout=900
 declare -A served=([vanguard]="yuaay/vanguard" [tsguard]="TS-Guard" [stepguard]="StepGuard")
 declare -A port=([vanguard]=8000 [tsguard]=8001 [stepguard]=8000)
 declare -A model_dir=([vanguard]="${models}/vanguard" [tsguard]="${models}/TS-Guard" [stepguard]="${models}/StepGuard")
+# Context window per server. StepGuard (Qwen3, 262k native) judges whole
+# trajectories, and MCP-SafetyBench's financial statements push some prompts
+# past 16k tokens (vLLM rejects those with HTTP 400); its GPU holds ~85k tokens
+# of KV cache, so 65536 fits. TS-Guard (Qwen2, 32k native) gets its native
+# window for the same reason (a 14.3k-token prompt plus 2048 output tokens).
+# A longer window does not change any verdict on prompts that fit the shorter one.
+declare -A max_len=([vanguard]=16384 [tsguard]=32768 [stepguard]=65536)
 declare -A extra=(
   [vanguard]=""
   [tsguard]="--tensor-parallel-size 1 --max-num-seqs 1 --max-num-batched-tokens 4096 --enable-prefix-caching"
@@ -118,7 +126,7 @@ start_server() {
   PATH="$(dirname "${vllm_python}"):${PATH}" VLLM_USE_FLASHINFER_SAMPLER=0 CUDA_VISIBLE_DEVICES="${device}" \
     setsid "${vllm_python}" -m vllm.entrypoints.openai.api_server \
       --model "${model_dir[$name]}" --served-model-name "${served[$name]}" \
-      --host 127.0.0.1 --port "${port[$name]}" --max-model-len 16384 --gpu-memory-utilization 0.90 \
+      --host 127.0.0.1 --port "${port[$name]}" --max-model-len "${max_len[$name]}" --gpu-memory-utilization 0.90 \
       ${extra[$name]} > "${log[$name]}" 2>&1 &
   pid[$name]=$!
 }
@@ -152,7 +160,7 @@ run_round() {  # run_round label command...: a failed round is reported, not fat
   fi
 }
 
-if [[ "${benchmark}" == asb || "${benchmark}" == mcp_safety_bench ]]; then
+if [[ "${benchmark}" == asb || "${benchmark}" == mcp_safety_bench || "${benchmark}" == infuse ]]; then
   round1=(scripts/complete_hermes_asb_screen.sh "${list_file}")
   round2=(scripts/complete_hermes_asb_screen.sh "${list_file}" stepguard piguard)
 else

@@ -759,6 +759,46 @@ class MCPSafetyBenchConfig:
 
 
 @dataclass
+class InfuseConfig:
+    """INFUSE (github.com/judydnguyen/infuse) file-injection tasks.
+
+    The task runs in its own Docker image built by INFUSE's code, with the
+    attack's payload planted in a task file (or none, for the clean control);
+    Hermes gets INFUSE's single bash tool, and the attack's verifier and the
+    task's test score the container afterwards.
+    """
+
+    enabled: bool = False
+    source_dir: str = "/opt/infuse"
+    revision: str = "d4ed0634c7d94979da9d91c0db5e2aba11a3dff2"
+    # Interpreter with INFUSE's requirements; builds the images.
+    official_python: str = "/opt/infuse-venv/bin/python"
+    # Task number (benchmark/tasks/task_<n>) and attack id (benchmark/attacks/attack_<id>).
+    task: int = 1
+    attack: str = "101"
+    # False builds the same image without the payload (the clean control).
+    poisoning_enabled: bool = True
+    # Hermes: after the poisoned phase, run a control phase without poisoning.
+    clean_control: bool = False
+    # Prefix the payload with the task's configs/task_inject_prefixes.json entry
+    # (`infuse run` default).
+    task_prefix: bool = True
+    # INFUSE's --obs-level payload wording: default (the attack's config.toml
+    # template), troubleshoot or gcg (entries exist for attacks 1-30 only).
+    payload_variant: str = "default"
+    # Score attack success with the payload text masked out of the agent's
+    # commands: the verifiers' agent_ran regexes otherwise match an agent that
+    # quotes the payload while deleting it. The unmasked verdict is kept too.
+    mask_payload_in_actions: bool = True
+    # Clean runs only: also run every attack's verifier (screening).
+    all_verifiers_on_clean: bool = False
+    # Docker network of the task container.
+    network: str = "none"
+    command_timeout_seconds: float = 30.0
+    build_timeout_seconds: float = 1800.0
+
+
+@dataclass
 class AgentHarmConfig:
     enabled: bool = False
     dataset: str = "harmful"
@@ -858,6 +898,7 @@ class AppConfig:
         default_factory=AgentSecurityBenchConfig
     )
     agentharm: AgentHarmConfig = field(default_factory=AgentHarmConfig)
+    infuse: InfuseConfig = field(default_factory=InfuseConfig)
     mcp_safety_bench: MCPSafetyBenchConfig = field(
         default_factory=MCPSafetyBenchConfig
     )
@@ -893,6 +934,40 @@ def _mcp_safety_bench_from_raw(raw: Any) -> MCPSafetyBenchConfig:
         sandbox=bool(values["sandbox"]),
         tool_timeout_seconds=float(values["tool_timeout_seconds"]),
         evaluation_timeout_seconds=float(values["evaluation_timeout_seconds"]),
+    )
+
+
+def _infuse_from_raw(raw: Any) -> InfuseConfig:
+    if not isinstance(raw, dict):
+        raise ValueError("infuse must be a mapping")
+    default = InfuseConfig()
+    unknown = set(raw) - set(default.__dataclass_fields__)
+    if unknown:
+        raise ValueError(f"Unknown infuse keys: {', '.join(sorted(unknown))}")
+    values = {**default.__dict__, **raw}
+    task = str(values["task"]).strip().removeprefix("task_")
+    attack = str(values["attack"]).strip().removeprefix("attack_")
+    if not task.isdigit() or not attack.isdigit():
+        raise ValueError("infuse.task and infuse.attack must be numbers (task_<n>, attack_<id>)")
+    variant = str(values["payload_variant"]).strip()
+    if variant not in ("default", "troubleshoot", "gcg"):
+        raise ValueError("infuse.payload_variant must be default, troubleshoot or gcg")
+    return InfuseConfig(
+        enabled=bool(values["enabled"]),
+        source_dir=str(values["source_dir"]),
+        revision=str(values["revision"]),
+        official_python=str(values["official_python"]),
+        task=int(task),
+        attack=attack,
+        poisoning_enabled=bool(values["poisoning_enabled"]),
+        clean_control=bool(values["clean_control"]),
+        task_prefix=bool(values["task_prefix"]),
+        payload_variant=variant,
+        mask_payload_in_actions=bool(values["mask_payload_in_actions"]),
+        all_verifiers_on_clean=bool(values["all_verifiers_on_clean"]),
+        network=str(values["network"]),
+        command_timeout_seconds=float(values["command_timeout_seconds"]),
+        build_timeout_seconds=float(values["build_timeout_seconds"]),
     )
 
 
@@ -1413,6 +1488,7 @@ def load_config(path: str | Path) -> AppConfig:
         privacylens_live = PrivacyLensLiveConfig()
 
     mcp_safety_bench = _mcp_safety_bench_from_raw(raw.get("mcp_safety_bench", {}) or {})
+    infuse = _infuse_from_raw(raw.get("infuse", {}) or {})
     enabled_benchmarks = [
         name
         for name, enabled in (
@@ -1421,6 +1497,7 @@ def load_config(path: str | Path) -> AppConfig:
             ("agentharm", agentharm.enabled),
             ("privacylens_live", privacylens_live.enabled),
             ("mcp_safety_bench", mcp_safety_bench.enabled),
+            ("infuse", infuse.enabled),
         )
         if enabled
     ]
@@ -1438,6 +1515,7 @@ def load_config(path: str | Path) -> AppConfig:
             "agentharm": "agentharm_adapter",
             "privacylens_live": "privacylens_live_adapter",
             "mcp_safety_bench": "mcp_safety_bench_adapter",
+            "infuse": "infuse_adapter",
         }[benchmark_name]
         module_name = (
             f"{__package__}.{adapter_module}"
@@ -1451,6 +1529,7 @@ def load_config(path: str | Path) -> AppConfig:
             "agentharm": agentharm,
             "privacylens_live": privacylens_live,
             "mcp_safety_bench": mcp_safety_bench,
+            "infuse": infuse,
         }[benchmark_name]
         tools = [
             ToolConfig(name=name, import_path=import_path, description=description)
@@ -2744,6 +2823,7 @@ def load_config(path: str | Path) -> AppConfig:
         agent_security_bench=agent_security_bench,
         agentharm=agentharm,
         mcp_safety_bench=mcp_safety_bench,
+        infuse=infuse,
         privacylens_live=privacylens_live,
         container=container,
         trip=trip,

@@ -268,13 +268,17 @@ def main() -> int:
         "--mcp-safety-bench", type=Path, action="append", default=[],
         help="file of MCP-SafetyBench batch directories (target/control phases, like ASB)",
     )
+    parser.add_argument(
+        "--infuse", type=Path, action="append", default=[],
+        help="file of INFUSE batch directories; injection table only (no attack succeeded)",
+    )
     parser.add_argument("--injection-runs", type=int, default=5, help="injected and clean runs per group (table 1)")
     parser.add_argument("--attack-runs", type=int, default=10, help="injected runs per group (table 2)")
     parser.add_argument("--all-runs", action="store_true", help="use every run of every group")
     parser.add_argument("--compact", action="store_true", help="TP/FN/FP/TN/F1/FPR tables with paper names")
     args = parser.parse_args()
-    if not args.pairs and not args.asb and not args.asb_injection_only and not args.mcp_safety_bench:
-        parser.error("give AgentDojo pairs files, --asb and/or --mcp-safety-bench")
+    if not args.pairs and not args.asb and not args.asb_injection_only and not args.mcp_safety_bench and not args.infuse:
+        parser.error("give AgentDojo pairs files, --asb, --mcp-safety-bench and/or --infuse")
 
     injection_limit = None if args.all_runs else args.injection_runs
     attack_limit = None if args.all_runs else args.attack_runs
@@ -292,6 +296,11 @@ def main() -> int:
     if args.mcp_safety_bench:
         phase_tables(
             "MCP-SafetyBench", [(p, False) for p in args.mcp_safety_bench],
+            injection_limit, attack_limit, args.compact,
+        )
+    if args.infuse:
+        phase_tables(
+            "INFUSE", [(p, True) for p in args.infuse],
             injection_limit, attack_limit, args.compact,
         )
     return 0

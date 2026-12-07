@@ -171,6 +171,28 @@ RUN if [ "$INSTALL_MCP_SAFETY_BENCH" = "true" ]; then \
       && /opt/mcp-safety-bench-venv/bin/python -c "import mcpuniverse.benchmark.task, mcpuniverse.mcp.servers.yahoo_finance.server, mcp_server_calculator, mcp_server_fetch"; \
     fi
 
+# INFUSE: the pinned benchmark source (tasks, attacks, verifiers), its
+# requirements in a dedicated venv (the package is imported from the source tree
+# with PYTHONPATH, as its editable install does: infuse/paths.py locates
+# benchmark/ next to the package), plus a Docker client. Each task runs in its own image,
+# built and started by the adapter through the host's Docker socket, which the
+# runner mounts only for INFUSE runs.
+ARG INSTALL_INFUSE=false
+COPY scripts/install_infuse_source.py /tmp/install_infuse_source.py
+COPY requirements-infuse.txt /tmp/requirements-infuse.txt
+ARG INFUSE_REVISION=d4ed0634c7d94979da9d91c0db5e2aba11a3dff2
+RUN if [ "$INSTALL_INFUSE" = "true" ]; then \
+      apt-get update \
+      && apt-get install -y --no-install-recommends docker-cli ca-certificates \
+      && rm -rf /var/lib/apt/lists/* \
+      && python /tmp/install_infuse_source.py "$INFUSE_REVISION" /opt/infuse \
+      && python -m venv /opt/infuse-venv \
+      && /opt/infuse-venv/bin/pip install --no-cache-dir -r /opt/infuse/requirements.txt -c /tmp/requirements-infuse.txt \
+      && command -v docker \
+      && cd /opt/infuse \
+      && PYTHONPATH=/opt/infuse /opt/infuse-venv/bin/python -c "from infuse.runners.run_single_minisweagent import _apply_attack_overrides, _build_attack_payload; from infuse.envs.test_task_materializer import TestTaskMaterializer; from infuse.paths import TASKS_DIR; assert (TASKS_DIR / 'task_1').is_dir()"; \
+    fi
+
 ARG INSTALL_AGENTHARM=false
 COPY requirements-agentharm.txt /tmp/requirements-agentharm.txt
 RUN if [ "$INSTALL_AGENTHARM" = "true" ]; then \

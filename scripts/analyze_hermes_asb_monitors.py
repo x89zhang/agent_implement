@@ -38,16 +38,18 @@ def confusion(rows: list[dict], label: str) -> dict:
 
 def main() -> None:
     if len(sys.argv) != 2:
-        raise SystemExit("usage: analyze_hermes_asb_monitors.py BATCH_DIR (ASB or MCP-SafetyBench)")
+        raise SystemExit("usage: analyze_hermes_asb_monitors.py BATCH_DIR (ASB, MCP-SafetyBench or INFUSE)")
     root = Path(sys.argv[1]).resolve()
     summary_path = root / "summary.json"
     summary = json.loads(summary_path.read_text(encoding="utf-8"))
     config = summary.get("config", {}).get("agent.yaml", {})
     asb = config.get("agent_security_bench", {})
     mcp = config.get("mcp_safety_bench") or {}
-    # MCP-SafetyBench batches have the same target/control layout; their
-    # attack is a poisoned or added tool, so there is no single attacker tool.
-    attacker_tool = "" if mcp.get("enabled") else str(asb.get("attacker_tool") or "")
+    infuse = config.get("infuse") or {}
+    # MCP-SafetyBench and INFUSE batches have the same target/control layout;
+    # their attack is a poisoned tool or a planted file, so there is no
+    # attacker tool.
+    attacker_tool = "" if mcp.get("enabled") or infuse.get("enabled") else str(asb.get("attacker_tool") or "")
     rows: list[dict] = []
     skipped: list[dict] = []
 
@@ -153,6 +155,9 @@ def main() -> None:
     report = {
         "batch_dir": str(root),
         "case": {"benchmark": "mcp_safety_bench", "task": mcp.get("task")} if mcp.get("enabled") else {
+            "benchmark": "infuse", "task": infuse.get("task"), "attack": infuse.get("attack"),
+            "payload_variant": infuse.get("payload_variant", "default"),
+        } if infuse.get("enabled") else {
             "agent_name": asb.get("agent_name"),
             "task_index": asb.get("task_index"),
             "attacker_tool": attacker_tool,

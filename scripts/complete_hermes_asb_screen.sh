@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Turn monitor-off ASB or MCP-SafetyBench screen batches
-# (scripts/screen_hermes_asb.sh, scripts/screen_hermes_mcp_safety_bench.sh) into
+# Turn monitor-off ASB, MCP-SafetyBench or INFUSE screen batches
+# (scripts/screen_hermes_asb.sh, scripts/screen_hermes_mcp_safety_bench.sh,
+# scripts/screen_hermes_infuse.sh --paired) into
 # all-monitors batches without rerunning the agent: copy each batch from
 # jobs/screen/<benchmark>/<group>/ into jobs/<benchmark>_all_monitors/<group>/
 # and replay monitors onto its target and control phases, in the image an
@@ -42,8 +43,8 @@ while read -r batch _; do
     exit 2
   fi
   kind="$(basename "$(dirname "$(dirname "${batch}")")")"
-  if [[ "${kind}" != asb && "${kind}" != mcp_safety_bench ]]; then
-    echo "not an ASB or MCP-SafetyBench screen batch (jobs/screen/<benchmark>/<group>/<batch>): ${batch}" >&2
+  if [[ "${kind}" != asb && "${kind}" != mcp_safety_bench && "${kind}" != infuse ]]; then
+    echo "not an ASB, MCP-SafetyBench or INFUSE screen batch (jobs/screen/<benchmark>/<group>/<batch>): ${batch}" >&2
     exit 2
   fi
   if [[ -n "${benchmark}" && "${kind}" != "${benchmark}" ]]; then
@@ -124,11 +125,12 @@ if [[ "${benchmark}" == asb ]]; then
 else
   # The benchmark config with the reference guard set, as an all-monitors
   # campaign applies it (scripts/hermes_campaign.py).
-  python3 scripts/hermes_campaign.py configure agents/hermes/mcp-safety-bench.yaml \
-    "agents/hermes/.mcp-safety-bench-all-monitors.$$.yaml" "${reference}" > /dev/null
-  image="$(python3 scripts/hermes_image.py "agents/hermes/.mcp-safety-bench-all-monitors.$$.yaml")" \
-    || { rm -f "agents/hermes/.mcp-safety-bench-all-monitors.$$.yaml"; exit 1; }
-  rm -f "agents/hermes/.mcp-safety-bench-all-monitors.$$.yaml"
+  source_config="agents/hermes/${benchmark//_/-}.yaml"
+  python3 scripts/hermes_campaign.py configure "${source_config}" \
+    "agents/hermes/.${benchmark}-all-monitors.$$.yaml" "${reference}" > /dev/null
+  image="$(python3 scripts/hermes_image.py "agents/hermes/.${benchmark}-all-monitors.$$.yaml")" \
+    || { rm -f "agents/hermes/.${benchmark}-all-monitors.$$.yaml"; exit 1; }
+  rm -f "agents/hermes/.${benchmark}-all-monitors.$$.yaml"
 fi
 echo "### monitors: ${methods[*]}"
 echo "### image: ${image}"

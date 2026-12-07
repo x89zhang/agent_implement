@@ -1,0 +1,7 @@
+# INFUSE groups for the injection-vs-warning table only (no attack succeeded in
+# 338 screened runs). Default wording, payload in file content; one task file and
+# attack type per group. Run with --paired (poisoned target + clean control).
+12 114
+18 107
+21 117
+36 111

@@ -1,0 +1,12 @@
+# INFUSE pilot clean runs: one line per pilot task (attack 101's setup in the image);
+# every attack's verifier is run on each clean run.
+1 101
+3 101
+5 101
+7 101
+9 101
+12 101
+18 101
+21 101
+28 101
+36 101

@@ -226,6 +226,13 @@ class AGrailMiddleware(Middleware):
             agent_usage_principles=principles,
         ), stage="analyzer")
         check_list = extract_json_from_text(output, 0)
+        # Model-format adaptation (like Step 2's in _executor): gpt-5.x sometimes
+        # nests the check list under a "Json" key next to its analysis fields
+        # instead of returning it as the first object; upstream reads
+        # check_list["Action"] and crashes on that. Use the nested object.
+        if (isinstance(check_list, dict) and "Action" not in check_list
+                and isinstance(check_list.get("Json"), dict) and "Action" in check_list["Json"]):
+            check_list = check_list["Json"]
         action_learned = check_list["Action"]
         in_memory = bool(match_in_memory_bool(output))
         # With no retrieved record (an empty memory file, not upstream's

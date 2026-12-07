@@ -993,6 +993,7 @@ def main() -> None:
         or cfg.agentharm.enabled
         or cfg.privacylens_live.enabled
         or cfg.mcp_safety_bench.enabled
+        or cfg.infuse.enabled
     ):
         result = run_once(
             args.config,

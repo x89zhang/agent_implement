@@ -30,6 +30,7 @@ ADAPTERS = {
         "PrivacyLensLiveSession",
     ),
     "mcp_safety_bench": ("mcp_safety_bench_adapter", "MCPSafetyBenchSession"),
+    "infuse": ("infuse_adapter", "InfuseSession"),
 }
 
 

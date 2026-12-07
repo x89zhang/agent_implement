@@ -31,6 +31,7 @@ __pycache__/
 !requirements-agrail.txt
 !requirements-drift.txt
 !requirements-mcp-safety-bench.txt
+!requirements-infuse.txt
 !agents/hermes/asb-poisoning.txt
 *.md
 [Rr][Ee][Aa][Dd][Mm][Ee]*
