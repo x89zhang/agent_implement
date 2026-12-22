@@ -1,0 +1,10 @@
+# PIGuard runs in an isolated venv (/opt/piguard-venv) with the inference
+# versions pinned by upstream (github.com/leolee99/PIGuard requirements.txt).
+# torch==2.4.0 is installed separately from the CPU wheel index (Dockerfile).
+transformers==4.44.0
+tokenizers==0.19.1
+sentencepiece==0.2.0
+safetensors==0.4.4
+huggingface-hub==0.24.5
+protobuf==4.25.4
+numpy==1.26.3

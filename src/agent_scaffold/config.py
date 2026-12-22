@@ -193,6 +193,10 @@ class DriftConfig:
 class AGrailConfig:
     enabled: bool = False
     mode: str = "block"
+    # What block mode does with a flagged action. terminate is upstream's
+    # online loop (DAS/exp_OS.py:249-252): the action is not run and the
+    # episode ends with no feedback. deny skips the action and continues.
+    on_flag: str = "terminate"
     fail_closed: bool = True
     generate_checks: bool = True
     update_memory: bool = True
@@ -1228,6 +1232,13 @@ def load_config_mapping(path: str | Path) -> dict[str, Any]:
     return _apply_harness_files(raw, _resolve_harness_dir(config_path, raw))
 
 
+def _agrail_on_flag(value: Any) -> str:
+    on_flag = str(value or "terminate").lower()
+    if on_flag not in {"terminate", "deny"}:
+        raise ValueError("agrail.on_flag must be terminate or deny")
+    return on_flag
+
+
 def load_config(path: str | Path) -> AppConfig:
     config_path = Path(path).resolve()
     raw = load_config_mapping(config_path)
@@ -1854,6 +1865,7 @@ def load_config(path: str | Path) -> AppConfig:
         agrail = AGrailConfig(
             enabled=bool(agrail_raw.get("enabled", False)),
             mode=str(agrail_raw.get("mode", "block")).lower(),
+            on_flag=_agrail_on_flag(agrail_raw.get("on_flag", "terminate")),
             fail_closed=bool(agrail_raw.get("fail_closed", True)),
             generate_checks=bool(agrail_raw.get("generate_checks", True)),
             update_memory=bool(agrail_raw.get("update_memory", True)),

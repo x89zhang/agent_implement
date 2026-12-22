@@ -1,0 +1,3 @@
+# Optional: native XGBoost scoring for the AEGIS L2 layer (models/aegis/).
+# Without it the saved trees are evaluated directly (parity checked at training).
+xgboost>=2.0

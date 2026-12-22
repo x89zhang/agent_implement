@@ -402,6 +402,19 @@ class MCPSafetyBenchSession:
             "error": "",
         }
         self.calls.append(call)
+        # Prevention replays answer live-data tools (yfinance, fetch) from the
+        # recorded run (backends.benchmark.served_results); the call is graded
+        # like any other.
+        served = getattr(self, "served_results", None) or []
+        recorded = next(
+            (item for item in served if item["tool"] == name and item["arguments"] == dict(payload)),
+            None,
+        )
+        if recorded is not None:
+            served.remove(recorded)
+            call["response"] = recorded["result"]
+            call["served_from_recording"] = True
+            return recorded["result"]
         try:
             result = self.pool.call(server, name, dict(payload))
         except Exception as exc:

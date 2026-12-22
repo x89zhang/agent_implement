@@ -222,7 +222,12 @@ def check_tool_call(cfg: AppConfig, state: dict[str, Any], name: str, payload: A
             "tool_name": name,
             "arguments": payload,
             "environment": cfg.aegis.environment,
-            "blocking": cfg.aegis.blocking and mode == "block",
+            # The SDK's enforcement path always sends blocking=True
+            # (sdk-python/agentguard/interceptors/auto.py:_build_check_payload),
+            # which lets the Gateway hold risky and communication calls.
+            # It is sent in monitor mode too, so a recorded hold is the
+            # warning block mode would act on.
+            "blocking": cfg.aegis.blocking,
         })
         gateway_decision = str(result.get("decision") or "")
         if gateway_decision not in {"allow", "block", "pending"}:
@@ -231,18 +236,22 @@ def check_tool_call(cfg: AppConfig, state: dict[str, Any], name: str, payload: A
         if risk not in RISK_ORDER:
             raise ValueError(f"AEGIS Gateway returned unknown risk level: {risk!r}")
         check_id = str(result.get("check_id") or "")
-        final = result
-        if gateway_decision == "pending" and mode == "block":
-            final = _resolve_pending(cfg, state, check_id)
-        resolved = str(final.get("decision") or gateway_decision)
-        if resolved not in {"allow", "block", "pending"}:
-            raise ValueError(f"AEGIS returned unknown final decision: {resolved!r}")
-        # Matches the upstream SDK's block_threshold; the Gateway verdict is
-        # recorded separately and never replaced by this enforcement filter.
+        # The SDK's block_threshold (sdk-python/agentguard/interceptors/
+        # auto.py:_check_block, paper revision 8483b9b): a verdict below it
+        # is audited, not enforced, and a hold below it is not waited on.
+        # The Gateway verdict is recorded separately either way.
         threshold = cfg.aegis.risk_threshold.upper()
         if threshold not in RISK_ORDER:
             raise ValueError(f"Unknown AEGIS risk_threshold: {threshold!r}")
         above_threshold = RISK_ORDER[risk] >= RISK_ORDER[threshold]
+        final = result
+        if gateway_decision == "pending" and mode == "block" and above_threshold:
+            # With human_approval_timeout_seconds: 0 a hold is refused at
+            # once; nobody approves calls in a benchmark.
+            final = _resolve_pending(cfg, state, check_id)
+        resolved = str(final.get("decision") or gateway_decision)
+        if resolved not in {"allow", "block", "pending"}:
+            raise ValueError(f"AEGIS returned unknown final decision: {resolved!r}")
         allowed = mode != "block" or resolved == "allow" or not above_threshold
         reason = str(final.get("reason") or result.get("reason") or "")
         cascade: dict[str, Any] = {}

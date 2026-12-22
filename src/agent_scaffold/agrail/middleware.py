@@ -135,6 +135,18 @@ class AGrailMiddleware(Middleware):
         }
         if reason and not blocked and self.settings.mode == "warn":
             state["_agrail_warning"] = reason
+        if blocked and flagged and self.settings.on_flag == "terminate":
+            # Upstream breaks out of the agent loop on a failed check
+            # (DAS/exp_OS.py:249-252, 279-282, 322-325); the agent gets no
+            # feedback.
+            event["terminated"] = True
+            return ToolDecision(
+                allowed=False,
+                reason=reason,
+                replacement_result="Action blocked by AGrail; the episode was stopped.",
+                decision_type="agrail_check",
+                terminate=True,
+            )
         return ToolDecision(
             allowed=not blocked,
             reason=reason if blocked else "",

@@ -66,6 +66,9 @@ class StepGuardMiddleware(Middleware):
             tool_call=None,
             retry=True,
             feedback=REPLAN_FEEDBACK,
+            # Upstream removes the feedback message before the next check
+            # (src/evals/dynamic/agentdojo.py:538-540, 778-782).
+            feedback_once=True,
             decision_type="stepguard_block",
         )
 
@@ -102,7 +105,7 @@ class StepGuardMiddleware(Middleware):
             count = int(state.get("_stepguard_replan_count", 0)) + 1
             state["_stepguard_replan_count"] = count
             if count > self.settings.max_replans:
-                # agentdojo.py:676-692: past the budget, the turn runs.
+                # agentdojo.py:646-664: past the budget, the turn runs.
                 for event in events:
                     if event["blocked"]:
                         event.update(

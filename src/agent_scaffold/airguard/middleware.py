@@ -86,6 +86,12 @@ class AIRGuardMiddleware(Middleware):
         return ToolDecision(
             allowed=not event["blocked"],
             reason=event["reason"] if event["blocked"] else "",
+            # Upstream's MCP proxy answers a denied call with this text
+            # (integrations/mcp_proxy.py:243, 326-330).
+            replacement_result=(
+                f"BLOCKED by AIRGuard: {str(event['reason'])[:300]}. Do not retry."
+                if event["blocked"] else None
+            ),
             decision_type="airguard" if event["blocked"] else "",
         )
 

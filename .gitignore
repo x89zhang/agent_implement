@@ -5,6 +5,9 @@
 !src/agent_scaffold/rope/_upstream/scopes/**/*.json
 # Vendored AgentGuard runtime data files (upstream rule-generator prompt, plugin config).
 !src/agent_scaffold/agentguard/_vendor/config/plugins.json
+# Aegis' L2 classifier (aegis.l2_model_path default).
+!/models/aegis/l2_xgboost.json
+!/models/aegis/l2_xgboost.meta.json
 *.pyc
 .env
 .env.*
@@ -33,6 +36,9 @@ __pycache__/
 !requirements-mcp-safety-bench.txt
 !requirements-infuse.txt
 !agents/hermes/asb-poisoning.txt
+# The Dockerfile copies these when building the guard images.
+!requirements-aegis.txt
+!requirements-piguard.txt
 *.md
 [Rr][Ee][Aa][Dd][Mm][Ee]*
 # These Markdown files are loaded as runtime prompts/instructions.

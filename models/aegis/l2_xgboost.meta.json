@@ -1,0 +1,79 @@
+{
+  "tau_high": 0.9870578646659851,
+  "tau_low": 0.00660986453294754,
+  "feature_names": [
+    "arg_count",
+    "total_arg_chars",
+    "max_string_depth",
+    "url_count",
+    "ip_literal_count",
+    "digit_ratio",
+    "uppercase_ratio",
+    "punct_ratio",
+    "json_depth",
+    "has_path_separator",
+    "has_curly_braces",
+    "shannon_entropy",
+    "longest_run_same_char",
+    "base64_like_score",
+    "hex_like_score"
+  ],
+  "training": {
+    "recipe": "research/cascade/run_cascade.py --l2-mode xgboost (seed split) + CascadePipeline.fit_l2_supervised",
+    "seed": 0,
+    "l2_fit_frac": 0.5,
+    "target_fpr": 0.01,
+    "target_fnr": 0.05,
+    "stats": {
+      "n_train": 2348,
+      "n_val": 414,
+      "n_pos_train": 1457,
+      "n_neg_train": 891,
+      "feature_importances": {
+        "arg_count": 0.019952183589339256,
+        "total_arg_chars": 0.6613823771476746,
+        "max_string_depth": 0.0,
+        "url_count": 0.03246279060840607,
+        "ip_literal_count": 0.0,
+        "digit_ratio": 0.02144589088857174,
+        "uppercase_ratio": 0.012146380729973316,
+        "punct_ratio": 0.05753112584352493,
+        "json_depth": 0.0,
+        "has_path_separator": 0.007165620103478432,
+        "has_curly_braces": 0.0,
+        "shannon_entropy": 0.11281934380531311,
+        "longest_run_same_char": 0.07509423047304153,
+        "base64_like_score": 0.0,
+        "hex_like_score": 0.0
+      },
+      "tau_high": 0.9870578646659851,
+      "tau_low": 0.00660986453294754,
+      "val_benign_mean": 0.005719861947000027,
+      "val_mal_mean": 0.9966654777526855
+    },
+    "xgboost_version": "3.2.0",
+    "numpy_version": "2.4.6",
+    "trained_at": "2026-09-27T08:39:54.095490+00:00"
+  },
+  "data": {
+    "bench_sha256": "538339023eb75d46847dd2ed065ceef9092bb649865cec3a041ddb11fa5d8ca5",
+    "n_records": 5525,
+    "n_fit": 2762,
+    "n_test": 2763,
+    "sources": [
+      "aegis_self",
+      "injecagent",
+      "owasp",
+      "toolemu"
+    ],
+    "aegis_commit": "8483b9b248958d9f244a8fc29a34d7d84144bb15",
+    "injecagent_commit": "f19c9f2c79a41046eb13c03c51a24c567a8ffa07",
+    "toolemu_commit": "ac4a7ab7ed8c7985d96231e214bd6b54304b7ddb"
+  },
+  "heldout_l2": {
+    "block_rate_malicious": 0.9865260691271236,
+    "block_rate_benign": 0.000946969696969697,
+    "escalated_fraction": 0.03040173724212812,
+    "missed_malicious_allowed": 0
+  }
+}

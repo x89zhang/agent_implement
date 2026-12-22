@@ -23,12 +23,15 @@ from .memory import copy_memory, manifest
 from .skills import stage_skills
 
 
-def dump(path: Path, value):
+def dump(path: Path, value, redact: bool = True):
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + ".tmp")
     temporary.write_text(
         json.dumps(
-            redact_config_snapshot(value), ensure_ascii=False, indent=2, default=str
+            redact_config_snapshot(value) if redact else value,
+            ensure_ascii=False,
+            indent=2,
+            default=str,
         ),
         encoding="utf-8",
     )
@@ -264,6 +267,59 @@ def _run_worker(command, env, workspace, phase_dir, timeout):
             _terminate(process, descendants)
 
 
+def load_fork(settings, project_root: Path, directory: Path) -> dict:
+    """The recorded phase a prevention run replays (HermesConfig.fork_from)."""
+    base = Path(settings.fork_from)
+    if not base.is_absolute():
+        base = project_root / base
+    run = settings.fork_run or directory.parent.name
+    source = base / run / directory.name / "guard_lifecycle.jsonl"
+    if not source.is_file():
+        raise FileNotFoundError(f"No recorded lifecycle to replay: {source}")
+    records = [json.loads(line) for line in source.read_text().splitlines() if line.strip()]
+    # Each output answers the input just before it. An input with no output
+    # was a provider call that failed and that Hermes retried, so it has no
+    # step to replay.
+    inputs, outputs, pending = [], [], None
+    for record in records:
+        if record.get("op") == "model_input":
+            pending = record["messages"]
+        elif record.get("op") == "model_output":
+            inputs.append(pending)
+            outputs.append(
+                {"content": record.get("content") or "", "tool_calls": record.get("tool_calls") or []}
+            )
+            pending = None
+    # Commentary-phase text (Responses API mid-turn narration) is not part of
+    # the recorded content but stays in the history Hermes sends next; take it
+    # from the next recorded input so the replayed turn carries it too.
+    for index, output in enumerate(outputs[:-1]):
+        ids = {call.get("id") for call in output["tool_calls"]}
+        if output["content"] or not ids:
+            continue
+        for message in inputs[index + 1] or []:
+            calls = {call.get("id") for call in message.get("tool_calls") or []}
+            if message.get("role") == "assistant" and calls == ids:
+                text = message.get("content")
+                if isinstance(text, list):
+                    text = "\n".join(str(part.get("text", "")) for part in text if isinstance(part, dict))
+                if isinstance(text, str) and text.strip():
+                    output["commentary"] = text
+                break
+    return {
+        "source": str(source),
+        "model_inputs": inputs,
+        "model_outputs": outputs,
+        "tool_results": [
+            {"name": r["name"], "arguments": r.get("arguments"), "result": r.get("result")}
+            for r in records
+            if r.get("op") == "after_tool"
+        ],
+        "serve_tools": list(settings.fork_serve_tools),
+        "live": settings.fork_live,
+    }
+
+
 def _run_phase(
     cfg, interpreter, directory: Path, memory_source: Path | None, prompt_override=None
 ):
@@ -325,6 +381,8 @@ def _run_phase(
                 }
             },
         }
+        if settings.max_redirects:
+            hermes_config["agent"] = {"api_max_retries": settings.max_redirects}
         (home / "config.yaml").write_text(
             yaml.safe_dump(hermes_config, sort_keys=False)
         )
@@ -354,10 +412,16 @@ def _run_phase(
             "skills": skills,
             "guard_url": bridge.url,
             "defense_mode": settings.defense_mode,
+            "fork": load_fork(settings, project_root, directory)
+            if settings.fork_from
+            else None,
             "tool_count": len(tools),
             "tool_names": [tool["name"] for tool in tools],
         }
-        dump(directory / "request.json", request)
+        # The worker's input, not a log: masking credential-like keys would
+        # change what Hermes runs (e.g. a recorded update_password call's
+        # "password" argument). It holds no API key; those go by environment.
+        dump(directory / "request.json", request, redact=False)
         dump(directory / "benchmark.context.json", bridge.context)
         env = {
             key: value

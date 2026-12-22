@@ -41,6 +41,9 @@ class ModelDecision:
     tool_call: Any = _UNCHANGED
     retry: bool = False
     feedback: str = ""
+    # The agent sees the feedback for one model call only (StepGuard's
+    # transient replan message); otherwise it stays in the history.
+    feedback_once: bool = False
     decision_type: str = ""
     terminate: bool = False
 
@@ -207,6 +210,7 @@ class MiddlewareManager:
         retry = False
         terminate = False
         feedback: list[str] = []
+        feedback_once: list[bool] = []
         decision_type = ""
         for middleware in self.middlewares:
             decision = middleware.guard_model_output(
@@ -222,6 +226,7 @@ class MiddlewareManager:
                 retry = True
                 if decision.feedback:
                     feedback.append(decision.feedback)
+                    feedback_once.append(decision.feedback_once)
             terminate = terminate or decision.terminate
             decision_type = decision.decision_type or decision_type
         return ModelDecision(
@@ -231,6 +236,7 @@ class MiddlewareManager:
             tool_call=current_call,
             retry=retry and not terminate,
             feedback="; ".join(feedback),
+            feedback_once=bool(feedback_once) and all(feedback_once),
             decision_type=decision_type,
             terminate=terminate,
         )

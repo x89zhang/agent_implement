@@ -367,6 +367,7 @@ class GuardController:
                 "tool_calls": accepted,
                 "retry": retry,
                 "feedback": decision.feedback,
+                "feedback_once": decision.feedback_once,
                 "reason": decision.reason,
                 "terminate": decision.terminate,
             }

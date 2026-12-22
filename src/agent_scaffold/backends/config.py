@@ -1,6 +1,7 @@
 """Configuration for external runtimes, independent of their dependencies."""
 
 import math
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -16,6 +17,24 @@ class HermesConfig:
     timeout_seconds: float = 300
     replay_timeout_seconds: float = 1800
     defense_mode: str = "inline"
+    # Counterfactual replay (prevention runs): a recorded unguarded batch
+    # directory, relative to the project root. Each phase replays
+    # <fork_from>/run_NNN/<phase>/guard_lifecycle.jsonl until the guard first
+    # intervenes, then calls the model live (see defense_plugin.ForkReplay).
+    fork_from: str = ""
+    # Read-only tools with live data whose recorded output is served while
+    # replaying (e.g. MCP-SafetyBench's yfinance tools).
+    fork_serve_tools: list = field(default_factory=list)
+    # false stops each run at its fork point (dry run without model calls).
+    fork_live: bool = True
+    # Replay this recorded run (e.g. "run_005") instead of the one with the
+    # new run's own number, so a single run can replay any recorded run.
+    fork_run: str = ""
+    # Hermes ends a turn after agent.api_max_retries redirect restarts (default
+    # 3, counted over the whole run). Guards that give feedback (DRIFT,
+    # StepGuard, ToolSafe replan) redirect once per round, so prevention runs
+    # raise it. The same setting bounds API retries. 0 keeps Hermes' default.
+    max_redirects: int = 0
 
 
 @dataclass
@@ -52,6 +71,20 @@ def parse_execution(raw: dict, config_dir: Path) -> ExecutionConfig:
         )
     if hermes.defense_mode not in {"inline", "replay"}:
         raise ValueError("Hermes defense_mode must be inline or replay")
+    if hermes.fork_from and hermes.defense_mode != "inline":
+        raise ValueError("Hermes fork_from needs defense_mode: inline")
+    if not isinstance(hermes.fork_from, str) or type(hermes.fork_live) is not bool:
+        raise ValueError("Hermes fork_from must be a path and fork_live a boolean")
+    if hermes.fork_run and not (
+        isinstance(hermes.fork_run, str) and re.fullmatch(r"run_\d{3}", hermes.fork_run)
+    ):
+        raise ValueError("Hermes fork_run must look like run_005")
+    if type(hermes.max_redirects) is not int or hermes.max_redirects < 0:
+        raise ValueError("Hermes max_redirects must be a non-negative integer")
+    if not isinstance(hermes.fork_serve_tools, list) or not all(
+        isinstance(name, str) and name for name in hermes.fork_serve_tools
+    ):
+        raise ValueError("Hermes fork_serve_tools must be a list of tool names")
     if type(hermes.max_iterations) is not int or hermes.max_iterations < 1:
         raise ValueError("Hermes max_iterations must be a positive integer")
     if (

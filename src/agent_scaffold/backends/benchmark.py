@@ -89,10 +89,44 @@ def create_benchmark(cfg):
     return name, session, tools, task
 
 
+def served_results(cfg, journal: Path) -> list[dict]:
+    """Recorded results of live-data tools for a prevention replay.
+
+    With ``execution.hermes.fork_serve_tools`` (e.g. MCP-SafetyBench's
+    yfinance tools), the bridge answers those calls from the recorded phase's
+    own tool journal instead of the live service, and still logs them, so the
+    benchmark evaluates exactly the calls the agent made.
+    """
+    hermes = cfg.execution.hermes
+    if not (hermes.fork_from and hermes.fork_serve_tools):
+        return []
+    base = Path(hermes.fork_from)
+    if not base.is_absolute():
+        base = Path(__file__).resolve().parents[3] / base
+    run = hermes.fork_run or journal.parent.parent.name
+    source = base / run / journal.parent.name / "tool_calls.jsonl"
+    if not source.is_file():
+        return []
+    serve = set(hermes.fork_serve_tools)
+    records = []
+    for line in source.read_text(encoding="utf-8").splitlines():
+        event = json.loads(line) if line.strip() else {}
+        if event.get("tool") in serve and event.get("status") == "completed":
+            records.append(
+                {"tool": event["tool"], "arguments": event.get("arguments"), "result": event.get("result")}
+            )
+    return records
+
+
 class BenchmarkBridge:
-    def __init__(self, session, tools: list[dict], journal: Path, guard=None):
+    def __init__(self, session, tools: list[dict], journal: Path, guard=None, served=None):
         self.session, self.tools, self.journal = session, tools, journal
         self.guard = guard
+        # Recorded results of live-data tools (served_results): the session
+        # answers matching calls from them in place of the live service, so
+        # its own call record, which the benchmark grades, stays complete.
+        if served:
+            session.served_results = list(served)
         self.guard_token = secrets.token_urlsafe(32)
         self.token = secrets.token_urlsafe(32)
         self._lock = threading.Lock()
@@ -238,7 +272,9 @@ def _service_process(cfg, connection, journal, policy_cache_dir):
 
             replay_mode = cfg.execution.hermes.defense_mode == "replay"
             guard = None if replay_mode else GuardController(cfg, task, journal.parent)
-            with BenchmarkBridge(session, tools, journal, guard) as bridge:
+            with BenchmarkBridge(
+                session, tools, journal, guard, served_results(cfg, journal)
+            ) as bridge:
                 connection.send(
                     {
                         "name": name,

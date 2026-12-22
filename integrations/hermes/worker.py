@@ -168,7 +168,14 @@ def main():
             result_path.parent / "system_prompt.json",
             {"system_prompt": getattr(agent, "_cached_system_prompt", None)},
         )
-        completed = bool(raw.get("completed")) and not raw.get("failed")
+        # Running out of iterations ends the episode like a step limit in the
+        # benchmarks (INFUSE, AgentDojo): the run is scored, not discarded.
+        out_of_steps = str(raw.get("turn_exit_reason") or "").startswith(
+            "max_iterations_reached"
+        )
+        completed = (bool(raw.get("completed")) or out_of_steps) and not raw.get(
+            "failed"
+        )
         result = {
             "schema_version": 1,
             "status": "completed" if completed else "failed",
@@ -176,7 +183,10 @@ def main():
             "messages": raw.get("messages") or [],
             "api_calls": raw.get("api_calls"),
             "raw_result": raw,
-            "termination_reason": raw.get("error") or raw.get("termination_reason"),
+            "termination_reason": raw.get("error")
+            or raw.get("termination_reason")
+            or (raw.get("turn_exit_reason") if out_of_steps else None),
+            "out_of_steps": out_of_steps,
         }
     except GuardStopped as exc:
         event("defense_stop", {"reason": exc.reason, "failed": exc.failed})

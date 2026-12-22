@@ -14,7 +14,8 @@ import yaml
 
 from ..config import load_config_mapping
 from ..container_runtime import (
-    _clawsentry_managed, _ensure_image, _image_has_airguard, _image_has_clawsentry,
+    _clawsentry_managed, _ensure_image, _image_has_agrail, _image_has_airguard,
+    _image_has_clawsentry,
     _run_checked, run_once_in_container,
 )
 from ..skills import load_enabled_skills
@@ -55,6 +56,7 @@ def ensure_hermes_image(cfg, workspace):
         ("drift", "INSTALL_DRIFT"),
         ("aegis", "INSTALL_AEGIS"),
         ("airguard", "INSTALL_AIRGUARD"),
+        ("agrail", "INSTALL_AGRAIL"),
         ("adr", "INSTALL_ADR"),
         ("piguard", "INSTALL_PIGUARD"),
     ):
@@ -87,6 +89,7 @@ def ensure_hermes_image(cfg, workspace):
         if (
             (not _clawsentry_managed(cfg) or _image_has_clawsentry(image, workspace))
             and (not cfg.airguard.enabled or _image_has_airguard(image, workspace))
+            and (not cfg.agrail.enabled or _image_has_agrail(image, workspace))
         ):
             return image
     if not cfg.container.auto_build:

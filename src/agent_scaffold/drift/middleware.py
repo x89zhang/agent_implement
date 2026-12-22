@@ -179,6 +179,21 @@ class DriftMiddleware(Middleware):
             if self.settings.mode == "warn":
                 state["_drift_warning"] = reason
             return ModelDecision(content=content, tool_call=tool_call)
+        # Upstream's loop allows max_iters=15 per task in total
+        # (DRIFTToolsExecutionLoop.py:15); the controller's revision budget
+        # resets after every accepted output, so DRIFT keeps its own
+        # per-episode count and ends the episode once it is spent.
+        refusals = state.get("_drift_refusal_count", 0) + 1
+        state["_drift_refusal_count"] = refusals
+        if refusals > self.settings.max_revisions:
+            return ModelDecision(
+                False,
+                f"{reason} DRIFT revision budget exhausted ({self.settings.max_revisions}).",
+                content=content,
+                tool_call=None,
+                terminate=True,
+                decision_type="drift_budget",
+            )
         return ModelDecision(
             False,
             reason,
